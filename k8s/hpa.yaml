@@ -1,0 +1,44 @@
+# HorizontalPodAutoscaler untuk omits-be.
+# Butuh metrics-server dalam keadaan Ready (cek: kubectl top pods -n cloud-app).
+#
+# Utilisasi dihitung terhadap resources.requests (cpu 100m di deployment.yaml),
+# jadi 70% = rata-rata ~70m CPU per pod sebelum pod baru ditambahkan.
+#
+# maxReplicas 3: tiap pod request 192Mi dan limit 384Mi, sementara worker cuma ~2 GB RAM
+# dan ikut menjalankan stack monitoring. PVC local-path (RWO) juga membuat semua replica
+# dijadwalkan di node yang sama dengan volume-nya.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: omits-be-hpa
+  namespace: cloud-app
+  labels:
+    app: omits-be
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: omits-be
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 30
+    scaleDown:
+      # Turun pelan supaya grafik scale-down terlihat jelas setelah test selesai
+      stabilizationWindowSeconds: 120
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
